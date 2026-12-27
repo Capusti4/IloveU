@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Я тебя люблю</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Сердце из признаний в любви на разных языках"></canvas>
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand();
+
+const PHRASES = ["Я тебя люблю","I love you","Ich liebe dich","Ti amo","Te amo","Je t'aime",
+  "Σ' αγαπώ","愛してる","我爱你","사랑해","ฉันรักเธอ","मैं तुमसे प्यार करता हूँ","Aku cinta kamu",
+  "Anh yêu em","Ik hou van jou","Seni seviyorum","Jag älskar dig","Eu te amo","Я тебе кохаю","Kocham cię"];
+const W = 740, H = 700, ROW = 26;
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+const font = s => `700 ${s}px system-ui, -apple-system, Roboto, sans-serif`;
+const rand = a => a[Math.floor(Math.random() * a.length)];
+
+// Формула сердца: внутри, если значение <= 0
+const inside = (x, y) => (x*x + y*y - 1) ** 3 - x*x * y*y*y <= 0;
+
+function layout() {
+  const words = [];
+  for (let py = 20; py < H - 10; py += ROW) {
+    const y = 1.25 - (py / H) * 2.25;
+    const spans = [];
+    let start = null;
+    for (let px = 0; px <= W; px += 2) {
+      const hit = px < W && inside((px - W/2) / 318, y);
+      if (hit && start === null) start = px;
+      if (!hit && start !== null) { spans.push([start, px]); start = null; }
+    }
+    for (const [a, b] of spans) {
+      const line = [];
+      let used = 0;
+      for (let tries = 0; tries < 80; tries++) {
+        const text = rand(PHRASES), size = rand([12, 13, 15, 17]);
+        ctx.font = font(size);
+        const w = ctx.measureText(text).width;
+        const need = w + (line.length ? 10 : 0);
+        if (used + need <= b - a) { line.push({text, size, w}); used += need; }
+      }
+      // растягиваем строку по ширине сердца, чтобы контур был ровным
+      const free = b - a - line.reduce((s, i) => s + i.w, 0);
+      const gap = line.length > 1 ? free / (line.length - 1) : 0;
+      let x = line.length > 1 ? a : a + free / 2;
+      for (const i of line) { words.push({...i, x, y: py}); x += i.w + gap; }
+    }
+  }
+  return words.sort(() => Math.random() - 0.5);
+}
+
+let words = [], t0 = 0, frame;
+const STEP = 55, FADE = 600; // мс между фразами и время проявления
+
+function draw(now) {
+  t0 ||= now;
+  const k = Math.min(canvas.width / W, canvas.height / H) * 0.98;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(k, 0, 0, k, (canvas.width - W*k)/2, (canvas.height - H*k)/2);
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#e8283c";
+  words.forEach((w, i) => {
+    const p = Math.min(Math.max((now - t0 - i * STEP) / FADE, 0), 1);
+    if (!p) return;
+    ctx.globalAlpha = p;
+    ctx.font = font(w.size);
+    ctx.fillText(w.text, w.x, w.y);
+  });
+  ctx.globalAlpha = 1;
+  if (now - t0 < words.length * STEP + FADE) frame = requestAnimationFrame(draw);
+}
+
+function redraw() { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw); }
+function resize() {
+  canvas.width = innerWidth * devicePixelRatio;
+  canvas.height = innerHeight * devicePixelRatio;
+  redraw();
+}
+function restart() { words = layout(); t0 = 0; redraw(); }
+
+addEventListener("resize", resize);
+canvas.addEventListener("click", restart); // тап — собрать заново
+resize();
+restart();
+</script>
+</body>
+</html>
